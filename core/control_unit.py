@@ -1,5 +1,5 @@
 from typing import Dict, List, Tuple
-from cpu import CPU
+from core.cpu import CPU
 
 class OpcodeInvalidoError(Exception): #excepcion lanzada cuando el IR contiene un opcode fuera del ISA
     pass

@@ -1,5 +1,6 @@
-from bus import Bus, ColisionBus
-from alu import ALU
+from core.bus import Bus, ColisionBus
+from core.alu import ALU
+
 
 
 class Registro: #representa un registro físico de hardware con un ancho de palabra definido
