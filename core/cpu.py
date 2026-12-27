@@ -161,9 +161,17 @@ class CPU: #ruta de datos de la CPU, contiene los registros, la alu, referencias
             raise RuntimeError("[ERROR CPU]: Conflicto de bus de memoria: MEM_READ y MEM_WRITE activadas simultáneamente.")
         
         #limpieza del bus para este ciclo de reloj
+                # 1. Limpieza del bus para este ciclo de reloj
         self.bus.reiniciar_ciclo()
 
-        #Salidas al Bus (Solo una puede activarse; si hay más, Bus lanza ColisionBus)
+        # 2. Operación combinacional en la ALU (antes de ALU_OUT para que el bus reciba el resultado actual)
+        op_alu = senales.get("ALU_OP", None)
+        if op_alu is not None:
+            if not isinstance(op_alu, str):
+                raise TypeError(f"[ERROR CPU]: ALU_OP debe ser un string, recibido: {type(op_alu).__name__}.")
+            self.alu.ejecutar(op_alu, self.ac.leer(), self.b.leer())
+
+        # 3. Salidas al Bus (Solo una puede activarse; si hay más, Bus lanza ColisionBus)
         if senales.get("PC_OUT", False):
             self.bus.escribir(self.pc.leer(), origen="PC")
 
@@ -176,27 +184,25 @@ class CPU: #ruta de datos de la CPU, contiene los registros, la alu, referencias
         if senales.get("ALU_OUT", False):
             self.bus.escribir(self.alu.resultado, origen="ALU")
 
-        if senales.get("IR_DIR_OUT", False): # Deposita el operando de 8 bits en el bus (para direcciones o inmediatos)
+        if senales.get("IR_DIR_OUT", False):
             self.bus.escribir(self.operando, origen="IR")
 
         if senales.get("INPR_OUT", False):
             self.bus.escribir(self.inpr.leer(), origen="INPR")
 
-        #operaciones de memoria principal (requiere mar y mdr estables)
+        # 4. Operaciones de memoria principal
         if senales.get("MEM_READ", False):
             if self.memoria is None:
                 raise RuntimeError("[ERROR CPU]: Se intentó MEM_READ pero no hay memoria conectada.")
-            # La memoria lee en la dirección indicada por MAR y coloca el dato en MDR
             dato_leido = self.memoria.leer(self.mar.leer())
             self.mdr.cargar(dato_leido)
 
         if senales.get("MEM_WRITE", False):
             if self.memoria is None:
                 raise RuntimeError("[ERROR CPU]: Se intentó MEM_WRITE pero no hay memoria conectada.")
-            # La memoria escribe el contenido de MDR en la dirección de MAR
             self.memoria.escribir(self.mar.leer(), self.mdr.leer())
 
-        # captura en Registros desde el Bus (Latching)
+        # 5. Captura en Registros desde el Bus (Latching)
         if senales.get("MAR_IN", False):
             self.mar.cargar(self.bus.leer())
 
@@ -218,18 +224,11 @@ class CPU: #ruta de datos de la CPU, contiene los registros, la alu, referencias
         if senales.get("OUTR_IN", False):
             self.outr.cargar(self.bus.leer())
 
-        #operación en la ALU
-        op_alu = senales.get("ALU_OP", None)
-        if op_alu is not None:
-            if not isinstance(op_alu,str):
-                raise TypeError(f"[ERROR CPU]: ALU_OP debe ser un string, recibido: {type(op_alu).__name__}.")               
-            self.alu.ejecutar(op_alu, self.ac.leer(), self.b.leer())
-
-        #actualización de banderas Z y N para instrucciones de transferencia directa (LDA, LDI, IN)
+        # 6. Actualización de banderas Z y N tras cargar AC (LDA, LDI, IN)
         if senales.get("ACTUALIZAR_ZN", False):
             self.alu.actualizar_zn(self.ac.leer())
 
-        #operaciones auxiliares
+        # 7. Operaciones auxiliares
         if senales.get("PC_INC", False):
             self.pc.incrementar()
 
