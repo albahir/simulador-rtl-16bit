@@ -21,6 +21,8 @@ class UnidadControl:
         self._senales_activas: Dict = {}       # palabra de control del ciclo actual
         self._micro_op_actual: str = ""        # descripción textual RTL del micro-paso
         self._historial_trazas: List[Dict] = []  # registro cronológico para exportar/GUI
+        self._ultimo_estado_t_str: str = "T0"
+        self._ultima_fase_str: str = "FETCH"
 
     # Generador de la Palabra de Control (Decodificador RTL)
 
@@ -248,6 +250,9 @@ class UnidadControl:
         else:
             self._fase = "EXECUTE"
 
+        self._ultimo_estado_t_str = f"T{self._paso_t}"
+        self._ultima_fase_str = self._fase
+
         senales, desc_micro_op, fin_instruccion = self.generar_palabra_control() # 2: generar Palabra de Control para este ciclo
         self._senales_activas = senales
         self._micro_op_actual = desc_micro_op
@@ -317,11 +322,11 @@ class UnidadControl:
 
     @property
     def estado_t_str(self) -> str:
-        return f"T{self._paso_t}"
+        return self._ultimo_estado_t_str
 
     @property
     def fase(self) -> str:
-        return self._fase
+        return self._ultima_fase_str
 
     @property
     def micro_op_actual(self) -> str:
