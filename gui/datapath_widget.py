@@ -1,4 +1,4 @@
-from typing import Dict, List
+from typing import Dict, List, Tuple
 from PySide6.QtCore import Qt, QPointF, QRectF
 from PySide6.QtGui import QColor, QFont, QPainter, QPen, QPolygonF
 from PySide6.QtWidgets import QWidget
@@ -7,11 +7,35 @@ from gui.styles import COLORS
 
 
 class DatapathWidget(QWidget):
-    """Diagrama visual dinámico de la Ruta de Datos RTL (Tema Claro Mate con colores sólidos)."""
+    """Panel 2: Ruta de Datos RTL con stepper chevron, ALU trapezoidal y Palabra de Control 0/1."""
+
+    # Señales reales de control_unit.py para la tira inferior (clave, etiqueta corta, es_salida_bus)
+    CONTROL_WORD_BITS: List[Tuple[str, str, bool]] = [
+        ("PC_OUT", "PC_o", True),
+        ("PC_IN", "PC_i", False),
+        ("PC_INC", "PC+", False),
+        ("MAR_IN", "MAR_i", False),
+        ("MEM_READ", "MEM_R", False),
+        ("MEM_WRITE", "MEM_W", False),
+        ("MDR_OUT", "MDR_o", True),
+        ("MDR_IN", "MDR_i", False),
+        ("IR_IN", "IR_i", False),
+        ("IR_DIR_OUT", "IR_o", True),
+        ("AC_OUT", "AC_o", True),
+        ("AC_IN", "AC_i", False),
+        ("B_IN", "B_i", False),
+        ("ALU_OUT", "ALU_o", True),
+        ("ALU_OP", "ALU", False),
+        ("ACTUALIZAR_ZN", "ZN", False),
+        ("INPR_OUT", "IN_o", True),
+        ("OUTR_IN", "OUT_i", False),
+        ("HLT", "HLT", False),
+    ]
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setMinimumSize(520, 380)
+        self.setMinimumSize(540, 360)
+
 
         self._registros: Dict[str, Dict[str, str]] = {
             "PC":   {"hex": "0x00",   "bin": "00000000",         "dec": "0"},
@@ -60,6 +84,10 @@ class DatapathWidget(QWidget):
         self._estado_t = estado_t
         self.update()
 
+    # =========================================================================
+    # HELPERS DE ESTADO Y FORMAS
+    # =========================================================================
+
     def _estado_bloque(self, nombre: str) -> str:
         s = self._senales
         if nombre == "PC":
@@ -87,183 +115,379 @@ class DatapathWidget(QWidget):
             if s.get("ALU_OP"): return "in"
         return "idle"
 
-    def _dibujar_stepper_fases(self, painter: QPainter, rect: QRectF) -> None:
-        """Barra de flujo secuencial para ver qué fase ocurre primero y cuál después."""
+    def _dibujar_flecha_punta(self, painter: QPainter, x: float, y: float, direccion: str, color: QColor) -> None:
+        painter.setBrush(color)
+        painter.setPen(Qt.NoPen)
+        s = 4.5
+        if direccion == "down":
+            poly = QPolygonF([QPointF(x, y), QPointF(x - s, y - s * 1.4), QPointF(x + s, y - s * 1.4)])
+        elif direccion == "up":
+            poly = QPolygonF([QPointF(x, y), QPointF(x - s, y + s * 1.4), QPointF(x + s, y + s * 1.4)])
+        elif direccion == "right":
+            poly = QPolygonF([QPointF(x, y), QPointF(x - s * 1.4, y - s), QPointF(x - s * 1.4, y + s)])
+        else:
+            poly = QPolygonF([QPointF(x, y), QPointF(x + s * 1.4, y - s), QPointF(x + s * 1.4, y + s)])
+        painter.drawPolygon(poly)
+
+    # =========================================================================
+    # 1. STEPPER CHEVRON (ESTILO IMAGEN 3)
+    # =========================================================================
+
+    def _dibujar_stepper_chevron(self, painter: QPainter, rect: QRectF) -> None:
         pasos = [
-            ("FETCH", "1. FETCH (T0–T1)"),
-            ("DECODE", "2. DECODE (T2)"),
-            ("EXECUTE", "3. EXECUTE (T3–T6)"),
-            ("HALT", "FIN (HALT)"),
+            ("FETCH", "FETCH (T0–T1)"),
+            ("DECODE", "DECODE (T2)"),
+            ("EXECUTE", "EXECUTE (T3–T6)"),
+            ("HALT", "HALT"),
         ]
-        gap = 8
-        step_w = (rect.width() - gap * (len(pasos) - 1)) / len(pasos)
+        gap = 12
+        tip = 10
+        n = len(pasos)
+        step_w = (rect.width() - gap * (n - 1)) / n
+        y1, y2, ym = rect.top(), rect.bottom(), rect.center().y()
 
-        for i, (clave, etiqueta) in enumerate(pasos):
-            sx = rect.x() + i * (step_w + gap)
-            srect = QRectF(sx, rect.y(), step_w, rect.height())
-            activo = self._fase == clave
+        for i, (clave, titulo) in enumerate(pasos):
+            x1 = rect.left() + i * (step_w + gap)
+            x2 = x1 + step_w
 
-            if activo:
-                if clave == "HALT":
-                    bg, fg = QColor(COLORS["accent_error"]), QColor("#FFFFFF")
-                elif clave == "EXECUTE":
-                    bg, fg = QColor(COLORS["accent_amber"]), QColor("#FFFFFF")
-                else:
-                    bg, fg = QColor(COLORS["accent_blue"]), QColor("#FFFFFF")
-                painter.setPen(Qt.NoPen)
+            # Forma chevron encajada
+            if i == 0:
+                poly = QPolygonF([
+                    QPointF(x1, y1), QPointF(x2 - tip, y1), QPointF(x2, ym),
+                    QPointF(x2 - tip, y2), QPointF(x1, y2),
+                ])
+            elif i == n - 1:
+                poly = QPolygonF([
+                    QPointF(x1, y1), QPointF(x2, y1), QPointF(x2, y2),
+                    QPointF(x1, y2), QPointF(x1 + tip, ym),
+                ])
             else:
-                bg = QColor("#E4E7EC")
-                fg = QColor(COLORS["text_muted"])
-                painter.setPen(QPen(QColor(COLORS["border"]), 1.0))
+                poly = QPolygonF([
+                    QPointF(x1, y1), QPointF(x2 - tip, y1), QPointF(x2, ym),
+                    QPointF(x2 - tip, y2), QPointF(x1, y2), QPointF(x1 + tip, ym),
+                ])
 
+            activo = self._fase == clave
+            if activo:
+                bg = QColor(
+                    COLORS["accent_error"] if clave == "HALT"
+                    else (COLORS["accent_blue"] if clave == "EXECUTE" else COLORS["accent_sage"])
+                )
+                fg = QColor("#FFFFFF")
+                borde = QColor(COLORS["border"])
+            else:
+                bg = QColor("#4B5563") if clave == "HALT" else QColor(COLORS["bg_elevated"])
+                fg = QColor("#FFFFFF") if clave == "HALT" else QColor(COLORS["text_primary"])
+                borde = QColor(COLORS["border"])
+
+            painter.setPen(QPen(borde, 1.3))
             painter.setBrush(bg)
-            painter.drawRoundedRect(srect, 5, 5)
-            painter.setFont(QFont("Segoe UI", 8, QFont.Bold))
-            painter.setPen(fg)
-            painter.drawText(srect, Qt.AlignCenter, etiqueta)
+            painter.drawPolygon(poly)
 
-    def _dibujar_registro(self, painter: QPainter, rect: QRectF, nombre: str, subtitulo: str) -> None:
+            # Texto principal + subtexto con T actual si está activo
+            txt_rect = QRectF(x1 + (tip if i > 0 else 2), y1, step_w - tip - 2, rect.height())
+            painter.setPen(fg)
+            if activo:
+                painter.setFont(QFont("Segoe UI", 8, QFont.Bold))
+                painter.drawText(
+                    QRectF(txt_rect.x(), y1 + 1, txt_rect.width(), rect.height() * 0.55),
+                    Qt.AlignCenter,
+                    titulo,
+                )
+                painter.setFont(QFont("Consolas", 7, QFont.Bold))
+                painter.drawText(
+                    QRectF(txt_rect.x(), y1 + rect.height() * 0.5, txt_rect.width(), rect.height() * 0.48),
+                    Qt.AlignCenter,
+                    f"CICLO ACTUAL ({self._estado_t})",
+                )
+            else:
+                painter.setFont(QFont("Segoe UI", 8, QFont.Bold))
+                painter.drawText(txt_rect, Qt.AlignCenter, titulo)
+
+            # Flecha conectora entre chevrons
+            if i < n - 1:
+                ax1 = x2 + 2
+                ax2 = x2 + gap - 2
+                painter.setPen(QPen(QColor(COLORS["text_muted"]), 1.4))
+                painter.drawLine(int(ax1), int(ym), int(ax2), int(ym))
+                self._dibujar_flecha_punta(painter, ax2 + 1, ym, "right", QColor(COLORS["text_muted"]))
+
+    # =========================================================================
+    # 2. BUS ÚNICO COMPARTIDO (BARRA CON PUNTAS DE FLECHA)
+    # =========================================================================
+
+    def _dibujar_bus_superior(self, painter: QPainter, rect: QRectF) -> None:
+        tip = 12
+        ym = rect.center().y()
+        y1, y2 = rect.top() + 3, rect.bottom() - 3
+
+        poly = QPolygonF([
+            QPointF(rect.left(), ym),
+            QPointF(rect.left() + tip, rect.top()),
+            QPointF(rect.left() + tip, y1),
+            QPointF(rect.right() - tip, y1),
+            QPointF(rect.right() - tip, rect.top()),
+            QPointF(rect.right(), ym),
+            QPointF(rect.right() - tip, rect.bottom()),
+            QPointF(rect.right() - tip, y2),
+            QPointF(rect.left() + tip, y2),
+            QPointF(rect.left() + tip, rect.bottom()),
+        ])
+
+        if self._bus_activo:
+            bg = QColor(COLORS["accent_amber"])
+            borde = QColor("#92400E")
+            fg = QColor("#FFFFFF")
+            texto = f"BUS ÚNICO COMPARTIDO 16-BIT   ·   {self._bus_origen} ──▶ {self._bus_hex}"
+        else:
+            bg = QColor(COLORS["bg_elevated"])
+            borde = QColor(COLORS["border"])
+            fg = QColor(COLORS["text_primary"])
+            texto = "BUS ÚNICO COMPARTIDO 16-BIT   ·   LIBRE (0x0000)"
+
+        painter.setPen(QPen(borde, 1.5))
+        painter.setBrush(bg)
+        painter.drawPolygon(poly)
+
+        painter.setFont(QFont("Consolas", 9, QFont.Bold))
+        painter.setPen(fg)
+        painter.drawText(rect, Qt.AlignCenter, texto)
+
+    # =========================================================================
+    # 3. REGISTROS CON MINI-ETIQUETAS DE SEÑALES
+    # =========================================================================
+
+    def _dibujar_registro_completo(
+        self,
+        painter: QPainter,
+        rect: QRectF,
+        nombre: str,
+        titulo: str,
+        senales_asociadas: List[Tuple[str, str]],
+    ) -> None:
         estado = self._estado_bloque(nombre)
         if estado == "out":
-            borde, fondo, tag_bg = QColor(COLORS["accent_amber"]), QColor(COLORS["amber_soft"]), QColor(COLORS["accent_amber"])
+            borde, fondo, hdr_bg = QColor(COLORS["accent_amber"]), QColor(COLORS["amber_soft"]), QColor(COLORS["accent_amber"])
         elif estado == "in":
-            borde, fondo, tag_bg = QColor(COLORS["accent_sage"]), QColor(COLORS["sage_soft"]), QColor(COLORS["accent_sage"])
+            borde, fondo, hdr_bg = QColor(COLORS["accent_sage"]), QColor(COLORS["sage_soft"]), QColor(COLORS["accent_sage"])
         else:
-            borde, fondo, tag_bg = QColor(COLORS["border"]), QColor("#FFFFFF"), QColor(COLORS["bg_elevated"])
+            borde, fondo, hdr_bg = QColor(COLORS["border"]), QColor("#FFFFFF"), QColor(COLORS["bg_elevated"])
 
-        painter.setPen(QPen(borde, 2.0 if estado != "idle" else 1.2))
+        # Caja principal del registro (dejando espacio abajo para mini-pills de señales)
+        pill_h = 15 if senales_asociadas else 0
+        box = QRectF(rect.x(), rect.y(), rect.width(), rect.height() - pill_h - (3 if pill_h else 0))
+
+        painter.setPen(QPen(borde, 1.8 if estado != "idle" else 1.2))
         painter.setBrush(fondo)
-        painter.drawRoundedRect(rect, 6, 6)
+        painter.drawRoundedRect(box, 5, 5)
 
-        # Banda superior sólida del registro
-        hdr_rect = QRectF(rect.x(), rect.y(), rect.width(), 20)
+        # Encabezado sólido
+        hdr = QRectF(box.x(), box.y(), box.width(), 17)
         painter.setPen(Qt.NoPen)
-        painter.setBrush(tag_bg)
-        painter.drawRoundedRect(hdr_rect, 5, 5)
+        painter.setBrush(hdr_bg)
+        painter.drawRoundedRect(hdr, 4, 4)
 
-        painter.setFont(QFont("Segoe UI", 8, QFont.Bold))
+        painter.setFont(QFont("Segoe UI", 7, QFont.Bold))
         painter.setPen(QColor("#FFFFFF") if estado != "idle" else QColor(COLORS["text_primary"]))
-        etiqueta_rol = " (OUT)" if estado == "out" else (" (IN)" if estado == "in" else "")
-        painter.drawText(
-            QRectF(rect.x() + 7, rect.y(), rect.width() - 14, 20),
-            Qt.AlignLeft | Qt.AlignVCenter,
-            f"{nombre} · {subtitulo}{etiqueta_rol}",
-        )
+        painter.drawText(QRectF(box.x() + 6, box.y(), box.width() - 12, 17), Qt.AlignLeft | Qt.AlignVCenter, titulo)
 
         datos = self._registros[nombre]
-        pad = 7
+        pad = 6
 
-        # Valor Hexadecimal (protagonista)
-        painter.setFont(QFont("Consolas", 11, QFont.Bold))
+        # Hex + Dec
+        painter.setFont(QFont("Consolas", 10, QFont.Bold))
         painter.setPen(QColor(COLORS["text_primary"]))
-        painter.drawText(
-            QRectF(rect.x() + pad, rect.y() + 23, rect.width() - 2 * pad, 20),
-            Qt.AlignLeft | Qt.AlignVCenter,
-            datos["hex"],
-        )
+        painter.drawText(QRectF(box.x() + pad, box.y() + 18, box.width() - 2 * pad, 17), Qt.AlignLeft | Qt.AlignVCenter, datos["hex"])
 
-        # Valor Decimal
-        painter.setFont(QFont("Consolas", 8, QFont.Bold))
+        painter.setFont(QFont("Consolas", 8))
         painter.setPen(QColor(COLORS["text_muted"]))
-        painter.drawText(
-            QRectF(rect.x() + pad, rect.y() + 24, rect.width() - 2 * pad, 18),
-            Qt.AlignRight | Qt.AlignVCenter,
-            f"DEC {datos['dec']}",
-        )
+        painter.drawText(QRectF(box.x() + pad, box.y() + 18, box.width() - 2 * pad, 17), Qt.AlignRight | Qt.AlignVCenter, f"Dec: {datos['dec']}")
 
-        # Valor Binario compacto (sin recortes)
+        # Binario
         bin_str = datos["bin"]
         if len(bin_str) == 16:
             bin_str = f"{bin_str[:8]} {bin_str[8:]}"
         elif len(bin_str) == 8:
             bin_str = f"{bin_str[:4]} {bin_str[4:]}"
-
         painter.setFont(QFont("Consolas", 7))
         painter.setPen(QColor(COLORS["text_muted"]))
-        painter.drawText(
-            QRectF(rect.x() + pad, rect.y() + rect.height() - 16, rect.width() - 2 * pad, 13),
-            Qt.AlignLeft | Qt.AlignVCenter,
-            bin_str,
-        )
+        painter.drawText(QRectF(box.x() + pad, box.bottom() - 13, box.width() - 2 * pad, 12), Qt.AlignLeft | Qt.AlignVCenter, bin_str)
 
-    def _dibujar_alu(self, painter: QPainter, rect: QRectF) -> None:
+        # Mini-pills de señales debajo de la tarjeta
+        if senales_asociadas:
+            py = box.bottom() + 3
+            n = len(senales_asociadas)
+            gap = 4
+            pw = min(56, (rect.width() - gap * (n - 1)) / n)
+            total_w = n * pw + (n - 1) * gap
+            start_x = rect.center().x() - total_w / 2.0
+
+            painter.setFont(QFont("Consolas", 7, QFont.Bold))
+            for i, (clave_sig, label_sig) in enumerate(senales_asociadas):
+                activa = bool(self._senales.get(clave_sig, False))
+                es_out = clave_sig.endswith("_OUT")
+                prect = QRectF(start_x + i * (pw + gap), py, pw, pill_h)
+                if activa:
+                    pbg = QColor(COLORS["accent_amber"] if es_out else COLORS["accent_sage"])
+                    pfg = QColor("#FFFFFF")
+                    painter.setPen(Qt.NoPen)
+                else:
+                    pbg = QColor(COLORS["bg_base"])
+                    pfg = QColor(COLORS["text_muted"])
+                    painter.setPen(QPen(QColor(COLORS["border"]), 0.9))
+                painter.setBrush(pbg)
+                painter.drawRoundedRect(prect, 3, 3)
+                painter.setPen(pfg)
+                painter.drawText(prect, Qt.AlignCenter, label_sig)
+
+    # =========================================================================
+    # 4. ALU TRAPEZOIDAL CLÁSICA + FLAGS + BLOQUE CU
+    # =========================================================================
+
+    def _dibujar_alu_trapezoide(self, painter: QPainter, rect: QRectF) -> None:
         estado = self._estado_bloque("ALU")
+        inset = rect.width() * 0.14
+        notch = rect.width() * 0.08
+        xm = rect.center().x()
+
+        # Forma clásica de ALU (trapecio con muesca superior en V)
+        poly = QPolygonF([
+            QPointF(rect.left(), rect.top()),
+            QPointF(xm - notch, rect.top()),
+            QPointF(xm, rect.top() + 10),
+            QPointF(xm + notch, rect.top()),
+            QPointF(rect.right(), rect.top()),
+            QPointF(rect.right() - inset, rect.bottom()),
+            QPointF(rect.left() + inset, rect.bottom()),
+        ])
+
         if estado != "idle":
-            borde, fondo, tag_bg = QColor(COLORS["accent_amber"]), QColor(COLORS["amber_soft"]), QColor(COLORS["accent_amber"])
+            borde, bg = QColor(COLORS["accent_amber"]), QColor(COLORS["amber_soft"])
         else:
-            borde, fondo, tag_bg = QColor(COLORS["border"]), QColor("#FFFFFF"), QColor(COLORS["bg_elevated"])
+            borde, bg = QColor(COLORS["border"]), QColor(COLORS["bg_elevated"])
 
-        painter.setPen(QPen(borde, 2.0 if estado != "idle" else 1.2))
-        painter.setBrush(fondo)
-        painter.drawRoundedRect(rect, 6, 6)
-
-        hdr_rect = QRectF(rect.x(), rect.y(), rect.width(), 20)
-        painter.setPen(Qt.NoPen)
-        painter.setBrush(tag_bg)
-        painter.drawRoundedRect(hdr_rect, 5, 5)
+        painter.setPen(QPen(borde, 1.8 if estado != "idle" else 1.3))
+        painter.setBrush(bg)
+        painter.drawPolygon(poly)
 
         painter.setFont(QFont("Segoe UI", 8, QFont.Bold))
-        painter.setPen(QColor("#FFFFFF") if estado != "idle" else QColor(COLORS["text_primary"]))
-        painter.drawText(
-            QRectF(rect.x() + 7, rect.y(), rect.width() - 14, 20),
-            Qt.AlignLeft | Qt.AlignVCenter,
-            "ALU · FLAGS",
-        )
-
-        pad = 7
-        painter.setFont(QFont("Consolas", 10, QFont.Bold))
         painter.setPen(QColor(COLORS["text_primary"]))
-        painter.drawText(
-            QRectF(rect.x() + pad, rect.y() + 23, rect.width() - 2 * pad, 18),
-            Qt.AlignLeft | Qt.AlignVCenter,
-            f"OP: {self._alu_op}",
-        )
+        painter.drawText(QRectF(rect.x(), rect.y() + 12, rect.width(), 16), Qt.AlignCenter, "ALU (16-bit)")
 
-        flag_y = rect.y() + rect.height() - 22
-        flag_w = (rect.width() - 2 * pad - 8) / 3.0
-        for idx, flag_name in enumerate(("Z", "N", "C")):
-            val = self._flags.get(flag_name, 0)
-            fx = rect.x() + pad + idx * (flag_w + 4)
-            frect = QRectF(fx, flag_y, flag_w, 17)
+        op_txt = f"[ {self._alu_op} ]"
+        painter.setFont(QFont("Consolas", 8, QFont.Bold))
+        painter.setPen(QColor(COLORS["accent_sage"] if self._alu_op != "IDLE" else COLORS["text_muted"]))
+        painter.drawText(QRectF(rect.x(), rect.y() + 28, rect.width(), 16), Qt.AlignCenter, op_txt)
+
+    def _dibujar_flags(self, painter: QPainter, rect: QRectF) -> None:
+        painter.setPen(QPen(QColor(COLORS["border"]), 1.2))
+        painter.setBrush(QColor("#FFFFFF"))
+        painter.drawRoundedRect(rect, 4, 4)
+
+        fh = rect.height() / 3.0
+        for idx, name in enumerate(("Z", "N", "C")):
+            val = self._flags.get(name, 0)
+            frect = QRectF(rect.x() + 2, rect.y() + idx * fh + 2, rect.width() - 4, fh - 4)
             activo = val == 1
-
-            painter.setPen(Qt.NoPen if activo else QPen(QColor(COLORS["border"]), 1.0))
+            painter.setPen(Qt.NoPen)
             painter.setBrush(QColor(COLORS["accent_sage"]) if activo else QColor(COLORS["bg_base"]))
             painter.drawRoundedRect(frect, 3, 3)
-
             painter.setFont(QFont("Consolas", 8, QFont.Bold))
-            painter.setPen(QColor("#FFFFFF") if activo else QColor(COLORS["text_muted"]))
-            painter.drawText(frect, Qt.AlignCenter, f"{flag_name}:{val}")
+            painter.setPen(QColor("#FFFFFF") if activo else QColor(COLORS["text_primary"]))
+            painter.drawText(frect, Qt.AlignCenter, f"{name}: {val}")
 
-    def _dibujar_conexion_bus(
-        self, painter: QPainter, x: float, y_bloque: float, y_bus: float, estado: str, es_superior: bool
-    ) -> None:
-        if estado == "out":
-            color, grosor = QColor(COLORS["accent_amber"]), 2.6
-        elif estado == "in":
-            color, grosor = QColor(COLORS["accent_sage"]), 2.6
-        else:
-            color, grosor = QColor("#64748B"), 1.4
+    def _dibujar_cu(self, painter: QPainter, rect: QRectF) -> None:
+        painter.setPen(QPen(QColor(COLORS["border"]), 1.2))
+        painter.setBrush(QColor("#FFFFFF"))
+        painter.drawRoundedRect(rect, 5, 5)
 
+        hdr = QRectF(rect.x(), rect.y(), rect.width(), 17)
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(QColor(COLORS["bg_elevated"]))
+        painter.drawRoundedRect(hdr, 4, 4)
 
-        painter.setPen(QPen(color, grosor))
-        painter.drawLine(int(x), int(y_bloque), int(x), int(y_bus))
+        painter.setFont(QFont("Segoe UI", 7, QFont.Bold))
+        painter.setPen(QColor(COLORS["text_primary"]))
+        painter.drawText(hdr, Qt.AlignCenter, "Unidad de Control (CU)")
 
-        # Flecha direccional sólida cuando hay transferencia
-        if estado != "idle":
-            hacia_abajo = (es_superior and estado == "out") or (not es_superior and estado == "in")
-            ay = y_bus - 3 if (es_superior and hacia_abajo) else (
-                y_bloque + 3 if (es_superior and not hacia_abajo) else (
-                    y_bloque - 3 if (not es_superior and hacia_abajo) else y_bus + 3
-                )
-            )
-            painter.setBrush(color)
-            painter.setPen(Qt.NoPen)
-            if hacia_abajo:
-                tri = QPolygonF([QPointF(x, ay + 5), QPointF(x - 5, ay - 3), QPointF(x + 5, ay - 3)])
+        ir_hex = self._registros["IR"]["hex"]
+        opcode_hex = f"0x{ir_hex[2]}" if len(ir_hex) >= 3 else "0x0"
+
+        painter.setFont(QFont("Consolas", 8, QFont.Bold))
+        painter.setPen(QColor(COLORS["text_primary"]))
+        painter.drawText(
+            QRectF(rect.x() + 6, rect.y() + 19, rect.width() - 12, 16),
+            Qt.AlignCenter,
+            f"Op: {opcode_hex} · Est: {self._estado_t}",
+        )
+        painter.setFont(QFont("Segoe UI", 7))
+        painter.setPen(QColor(COLORS["text_muted"]))
+        painter.drawText(
+            QRectF(rect.x() + 6, rect.y() + 35, rect.width() - 12, 14),
+            Qt.AlignCenter,
+            f"Fase: {self._fase}",
+        )
+
+    # =========================================================================
+    # 5. TIRA INFERIOR DE PALABRA DE CONTROL (0 / 1)
+    # =========================================================================
+
+    def _dibujar_palabra_control(self, painter: QPainter, rect: QRectF) -> None:
+        painter.setPen(QPen(QColor(COLORS["border"]), 1.2))
+        painter.setBrush(QColor("#FFFFFF"))
+        painter.drawRoundedRect(rect, 5, 5)
+
+        # Título superior de la tira
+        painter.setFont(QFont("Segoe UI", 7, QFont.Bold))
+        painter.setPen(QColor(COLORS["text_primary"]))
+        painter.drawText(
+            QRectF(rect.x() + 8, rect.y() + 2, rect.width() - 16, 14),
+            Qt.AlignLeft | Qt.AlignVCenter,
+            "PALABRA DE CONTROL (CONTROL WORD — SEÑALES ACTIVAS EN TIEMPO REAL)",
+        )
+
+        grid_x = rect.x() + 6
+        grid_y = rect.y() + 17
+        grid_w = rect.width() - 12
+        grid_h = rect.height() - 22
+        n = len(self.CONTROL_WORD_BITS)
+        cell_w = grid_w / n
+
+        for i, (clave, label, es_out) in enumerate(self.CONTROL_WORD_BITS):
+            cx = grid_x + i * cell_w
+            top_cell = QRectF(cx, grid_y, cell_w - 1, grid_h * 0.48)
+            bot_cell = QRectF(cx, grid_y + grid_h * 0.48, cell_w - 1, grid_h * 0.52)
+
+            val_raw = self._senales.get(clave, False)
+            activa = bool(val_raw)
+            val_txt = str(val_raw)[:3] if (clave == "ALU_OP" and activa) else ("1" if activa else "0")
+
+            # Celda superior (nombre señal)
+            painter.setPen(QPen(QColor("#CBD5E1"), 0.8))
+            painter.setBrush(QColor(COLORS["bg_elevated"]))
+            painter.drawRect(top_cell)
+            painter.setFont(QFont("Consolas", 6, QFont.Bold))
+            painter.setPen(QColor(COLORS["text_primary"]))
+            painter.drawText(top_cell, Qt.AlignCenter, label)
+
+            # Celda inferior (0 o 1)
+            if activa:
+                c_bg = QColor(COLORS["accent_amber"] if es_out else COLORS["accent_sage"])
+                c_fg = QColor("#FFFFFF")
             else:
-                tri = QPolygonF([QPointF(x, ay - 5), QPointF(x - 5, ay + 3), QPointF(x + 5, ay + 3)])
-            painter.drawPolygon(tri)
+                c_bg = QColor("#F8FAFC")
+                c_fg = QColor(COLORS["text_muted"])
+
+            painter.setPen(QPen(QColor("#CBD5E1"), 0.8))
+            painter.setBrush(c_bg)
+            painter.drawRect(bot_cell)
+            painter.setFont(QFont("Consolas", 8, QFont.Bold))
+            painter.setPen(c_fg)
+            painter.drawText(bot_cell, Qt.AlignCenter, val_txt)
+
+    # =========================================================================
+    # PAINT EVENT PRINCIPAL
+    # =========================================================================
 
     def paintEvent(self, event) -> None:
         painter = QPainter(self)
@@ -272,105 +496,115 @@ class DatapathWidget(QWidget):
         w, h = self.width(), self.height()
         painter.fillRect(self.rect(), QColor(COLORS["bg_panel"]))
 
-        margen = 12
+        m = 10
         gap = 8
 
-        # 1. Stepper superior (flujo de fases)
-        stepper_h = 26
-        self._dibujar_stepper_fases(painter, QRectF(margen, margen, w - 2 * margen, stepper_h))
-
-        # Distribución vertical
-        uc_h = 62
-        bus_h = 34
-        y_top = margen + stepper_h + 12
-        zona_regs_h = max(130, h - y_top - uc_h - bus_h - margen - 46)
-        reg_h = min(76, zona_regs_h / 2.0)
-
-        y_bus = y_top + reg_h + 20
-        y_bot = y_bus + bus_h + 20
-        y_uc = h - uc_h - margen
-
-        # 2. Fila Superior (PC, MAR, MDR, IR)
-        top_items = [("PC", "8b"), ("MAR", "8b"), ("MDR", "16b"), ("IR", "16b")]
-        top_w = (w - 2 * margen - 3 * gap) / 4.0
-        for i, (nombre, bits) in enumerate(top_items):
-            rx = margen + i * (top_w + gap)
-            rect = QRectF(rx, y_top, top_w, reg_h)
-            estado = self._estado_bloque(nombre)
-            self._dibujar_conexion_bus(painter, rect.center().x(), rect.bottom(), y_bus, estado, True)
-            self._dibujar_registro(painter, rect, nombre, bits)
-
-        # 3. Fila Inferior (AC, B, ALU, INPR, OUTR)
-        bot_items = [("AC", "16b"), ("B", "16b"), ("ALU", "16b"), ("INPR", "E/S"), ("OUTR", "E/S")]
-        bot_w = (w - 2 * margen - 4 * gap) / 5.0
-        for i, (nombre, bits) in enumerate(bot_items):
-            rx = margen + i * (bot_w + gap)
-            rect = QRectF(rx, y_bot, bot_w, reg_h)
-            estado = self._estado_bloque(nombre)
-            self._dibujar_conexion_bus(painter, rect.center().x(), rect.top(), y_bus + bus_h, estado, False)
-            if nombre == "ALU":
-                self._dibujar_alu(painter, rect)
-            else:
-                self._dibujar_registro(painter, rect, nombre, bits)
-
-        # 4. Bus Único Compartido (sólido)
-        bus_rect = QRectF(margen, y_bus, w - 2 * margen, bus_h)
-        if self._bus_activo:
-            painter.setPen(QPen(QColor("#B45309"), 2.0))
-            painter.setBrush(QColor(COLORS["accent_amber"]))
-            bus_fg = QColor("#FFFFFF")
-            bus_texto = f"BUS ÚNICO COMPARTIDO (16-BIT)   ·   {self._bus_origen} ──▶ {self._bus_hex}"
-        else:
-            painter.setPen(QPen(QColor(COLORS["border"]), 1.2))
-            painter.setBrush(QColor(COLORS["bg_elevated"]))
-            bus_fg = QColor(COLORS["text_primary"])
-            bus_texto = "BUS ÚNICO COMPARTIDO (16-BIT)   ·   LIBRE (0x0000)"
-
-        painter.drawRoundedRect(bus_rect, 6, 6)
-        painter.setFont(QFont("Consolas", 10, QFont.Bold))
-        painter.setPen(bus_fg)
-        painter.drawText(bus_rect, Qt.AlignCenter, bus_texto)
-
-        # 5. Banda Unidad de Control y Palabra de Control
-        uc_rect = QRectF(margen, y_uc, w - 2 * margen, uc_h)
+        # 1. Banda de operación RTL activa (sin stepper duplicado)
+        op_y = m
+        op_h = 24
+        op_rect = QRectF(m, op_y, w - 2 * m, op_h)
         painter.setPen(QPen(QColor(COLORS["border"]), 1.2))
-        painter.setBrush(QColor("#FFFFFF"))
-        painter.drawRoundedRect(uc_rect, 6, 6)
-
-        painter.setFont(QFont("Consolas", 10, QFont.Bold))
+        painter.setBrush(QColor(COLORS["bg_card"]))
+        painter.drawRoundedRect(op_rect, 4, 4)
+        painter.setFont(QFont("Consolas", 8, QFont.Bold))
         painter.setPen(QColor(COLORS["text_primary"]))
         painter.drawText(
-            QRectF(uc_rect.x() + 10, uc_rect.y() + 6, uc_rect.width() - 20, 20),
+            QRectF(op_rect.x() + 8, op_rect.y(), op_rect.width() - 16, op_h),
             Qt.AlignLeft | Qt.AlignVCenter,
-            f"MICRO-OP [{self._fase} · {self._estado_t}]:  {self._micro_op}",
+            f"Operación RTL: {self._micro_op}",
         )
 
-        activas: List[str] = [k for k, v in self._senales.items() if v and k != "ALU_OP"]
-        if self._senales.get("ALU_OP"):
-            activas.append(f"ALU_OP={self._senales['ALU_OP']}")
+        # 2. Bus Único Compartido arriba del diagrama
+        bus_y = op_y + op_h + 7
+        bus_h = 26
+        bus_rect = QRectF(m, bus_y, w - 2 * m, bus_h)
+        self._dibujar_bus_superior(painter, bus_rect)
 
-        if not activas:
-            painter.setFont(QFont("Segoe UI", 9))
-            painter.setPen(QColor(COLORS["text_muted"]))
-            painter.drawText(
-                QRectF(uc_rect.x() + 10, uc_rect.y() + 32, uc_rect.width() - 20, 22),
-                Qt.AlignLeft | Qt.AlignVCenter,
-                "Palabra de Control: sin señales activas",
-            )
-        else:
-            px, py = uc_rect.x() + 10, uc_rect.y() + 32
-            painter.setFont(QFont("Consolas", 8, QFont.Bold))
-            fm = painter.fontMetrics()
-            for sig in activas:
-                sw = fm.horizontalAdvance(sig) + 14
-                if px + sw > uc_rect.right() - 10:
-                    break
-                pill = QRectF(px, py, sw, 20)
-                es_out = sig.endswith("_OUT")
-                c_bg = QColor(COLORS["accent_amber"] if es_out else COLORS["accent_sage"])
-                painter.setPen(Qt.NoPen)
-                painter.setBrush(c_bg)
-                painter.drawRoundedRect(pill, 4, 4)
-                painter.setPen(QColor("#FFFFFF"))
-                painter.drawText(pill, Qt.AlignCenter, sig)
-                px += sw + 6
+        # 3. Palabra de Control abajo
+        cw_h = 54
+        cw_y = h - cw_h - m
+        self._dibujar_palabra_control(painter, QRectF(m, cw_y, w - 2 * m, cw_h))
+
+        # Espacio intermedio para las 3 filas de hardware
+        body_y = bus_y + bus_h + 14
+        body_h = max(180, cw_y - body_y - 8)
+        row1_h = min(68, body_h * 0.34)
+        row2_h = min(68, body_h * 0.34)
+        row3_h = max(50, body_h - row1_h - row2_h - 14)
+
+        y_r1 = body_y
+        y_r2 = y_r1 + row1_h + 8
+        y_r3 = y_r2 + row2_h + 8
+
+        col_w = (w - 2 * m - 2 * gap) / 3.0
+        x_c1 = m
+        x_c2 = m + col_w + gap
+        x_c3 = m + 2 * (col_w + gap)
+
+        # --- FILA 1: PC, MAR, MDR ---
+        r_pc = QRectF(x_c1, y_r1, col_w, row1_h)
+        r_mar = QRectF(x_c2, y_r1, col_w, row1_h)
+        r_mdr = QRectF(x_c3, y_r1, col_w, row1_h)
+
+        # Conexiones Fila 1 <-> Bus
+        for rect_blk, nom in ((r_pc, "PC"), (r_mar, "MAR"), (r_mdr, "MDR")):
+            est = self._estado_bloque(nom)
+            col = QColor(COLORS["accent_amber"] if est == "out" else (COLORS["accent_sage"] if est == "in" else "#64748B"))
+            cx = rect_blk.center().x()
+            painter.setPen(QPen(col, 2.2 if est != "idle" else 1.2))
+            painter.drawLine(int(cx), int(bus_rect.bottom()), int(cx), int(rect_blk.top()))
+            if est == "out":
+                self._dibujar_flecha_punta(painter, cx, bus_rect.bottom(), "up", col)
+            elif est == "in":
+                self._dibujar_flecha_punta(painter, cx, rect_blk.top(), "down", col)
+
+        self._dibujar_registro_completo(painter, r_pc, "PC", "PC (Contador Programa)", [("PC_OUT", "PC_o"), ("PC_IN", "PC_i"), ("PC_INC", "PC+")])
+        self._dibujar_registro_completo(painter, r_mar, "MAR", "MAR (Dir. Memoria)", [("MAR_IN", "MAR_i")])
+        self._dibujar_registro_completo(painter, r_mdr, "MDR", "MDR (Datos Memoria)", [("MDR_OUT", "MDR_o"), ("MDR_IN", "MDR_i")])
+
+        # --- FILA 2: IR, AC, B ---
+        r_ir = QRectF(x_c1, y_r2, col_w, row2_h)
+        r_ac = QRectF(x_c2, y_r2, col_w, row2_h)
+        r_b = QRectF(x_c3, y_r2, col_w, row2_h)
+
+        self._dibujar_registro_completo(painter, r_ir, "IR", "IR (Reg. Instrucción)", [("IR_IN", "IR_i"), ("IR_DIR_OUT", "IR_o")])
+        self._dibujar_registro_completo(painter, r_ac, "AC", "AC (Acumulador)", [("AC_OUT", "AC_o"), ("AC_IN", "AC_i")])
+        self._dibujar_registro_completo(painter, r_b, "B", "B (Reg. Operando)", [("B_IN", "B_i")])
+
+        # --- FILA 3: INPR + OUTR | CU | ALU (Trapecio) + FLAGS ---
+        io_w = (col_w - 6) / 2.0
+        r_inpr = QRectF(x_c1, y_r3, io_w, row3_h)
+        r_outr = QRectF(x_c1 + io_w + 6, y_r3, io_w, row3_h)
+        r_cu = QRectF(x_c2, y_r3, col_w * 0.78, row3_h)
+
+        alu_x = r_cu.right() + gap
+        flags_w = 54
+        alu_w = (w - m) - alu_x - flags_w - 14
+        r_alu = QRectF(alu_x, y_r3 + 2, max(90, alu_w), row3_h - 4)
+        r_flags = QRectF(r_alu.right() + 14, y_r3 + 2, flags_w, row3_h - 4)
+
+        # Flechas AC -> ALU y B -> ALU
+        alu_activa = self._alu_op != "IDLE"
+        col_ac_alu = QColor(COLORS["accent_sage"] if alu_activa else "#64748B")
+        col_b_alu = QColor(COLORS["accent_amber"] if alu_activa else "#64748B")
+
+        ac_x = r_alu.left() + r_alu.width() * 0.25
+        b_x = r_alu.left() + r_alu.width() * 0.75
+        painter.setPen(QPen(col_ac_alu, 2.2 if alu_activa else 1.2))
+        painter.drawLine(int(ac_x), int(r_ac.bottom() - 15), int(ac_x), int(r_alu.top()))
+        self._dibujar_flecha_punta(painter, ac_x, r_alu.top(), "down", col_ac_alu)
+
+        painter.setPen(QPen(col_b_alu, 2.2 if alu_activa else 1.2))
+        painter.drawLine(int(b_x), int(r_b.bottom() - 15), int(b_x), int(r_alu.top()))
+        self._dibujar_flecha_punta(painter, b_x, r_alu.top(), "down", col_b_alu)
+
+        # Flecha ALU -> FLAGS
+        painter.setPen(QPen(col_ac_alu, 1.8 if alu_activa else 1.2))
+        painter.drawLine(int(r_alu.right() - 4), int(r_alu.center().y()), int(r_flags.left()), int(r_flags.center().y()))
+        self._dibujar_flecha_punta(painter, r_flags.left(), r_flags.center().y(), "right", col_ac_alu)
+
+        self._dibujar_registro_completo(painter, r_inpr, "INPR", "INPR (Ent.)", [])
+        self._dibujar_registro_completo(painter, r_outr, "OUTR", "OUTR (Sal.)", [])
+        self._dibujar_cu(painter, r_cu)
+        self._dibujar_alu_trapezoide(painter, r_alu)
+        self._dibujar_flags(painter, r_flags)

@@ -19,6 +19,8 @@ class PanelCard(QFrame):
             f"border-bottom: 1.5px solid {COLORS['border']}; "
             f"border-top-left-radius: 4px; border-top-right-radius: 4px;"
         )
+        header.setFixedHeight(26)
+
         hlay = QHBoxLayout(header)
         hlay.setContentsMargins(10, 5, 8, 5)
 

@@ -1,21 +1,22 @@
-# Paleta "Matte Paper & Ink" (Tema Claro Mate con bordes obsidiana sólidos)
+# Paleta "Matte Slate Paper" (Tema Claro Opaco/Mate sin deslumbramiento, bordes obsidiana)
 COLORS = {
-    "bg_base": "#E4E7EC",       # Fondo general gris-perla mate (no deslumbra)
-    "bg_panel": "#F7F8FA",      # Superficie de paneles (blanco hueso suave)
-    "bg_elevated": "#D8DDE6",   # Toolbar y encabezados de paneles
-    "border": "#1E222B",        # Borde obsidiana oscuro para delimitar todos los widgets
-    "text_primary": "#14171F",  # Negro tinta para máxima legibilidad
-    "text_muted": "#475467",    # Gris pizarra sólido para etiquetas
-    "accent_amber": "#D97706",  # Emisor / Bus activo / PC (Ámbar sólido)
-    "amber_soft": "#FDE68A",    # Fondo sólido ámbar claro
-    "accent_sage": "#059669",   # Receptor / Señal activa / MAR (Verde sólido)
-    "sage_soft": "#A7F3D0",     # Fondo sólido verde claro
-    "accent_blue": "#1D4ED8",   # Acción principal (Ejecutar)
-    "accent_error": "#DC2626",  # HALT / Errores / Reset (Rojo sólido)
-    "error_soft": "#FECACA",    # Fondo sólido rojo claro
-    "btn_bg": "#FFFFFF",
-    "btn_hover": "#EEF1F6",
-    "btn_pressed": "#DCE1EA",
+    "bg_base": "#C5CDD8",       # Fondo general gris pizarra claro mate
+    "bg_panel": "#DCE1E9",      # Superficie de paneles (gris perla opaco)
+    "bg_card": "#E8ECF2",       # Tarjetas internas, inputs y TTY (sin blanco puro)
+    "bg_elevated": "#B8C1CE",   # Barras y encabezados de paneles
+    "border": "#1E222B",        # Borde obsidiana oscuro
+    "text_primary": "#14171F",  # Negro tinta
+    "text_muted": "#3E4859",    # Gris pizarra oscuro para etiquetas
+    "accent_amber": "#D97706",  # Emisor / Bus activo / PC
+    "amber_soft": "#F6D57E",    # Ámbar mate para fila PC
+    "accent_sage": "#059669",   # Receptor / Señal activa / MAR
+    "sage_soft": "#9BE5C4",     # Verde mate para fila MAR
+    "accent_blue": "#1D4ED8",   # Ejecutar
+    "accent_error": "#DC2626",  # HALT / Errores / Reset
+    "error_soft": "#F5B8B8",    # Rojo mate para errores
+    "btn_bg": "#E8ECF2",
+    "btn_hover": "#D4DBE6",
+    "btn_pressed": "#C2CBD8",
 }
 
 STYLESHEET = f"""
@@ -26,18 +27,23 @@ QMainWindow, QWidget {{
     font-size: 13px;
 }}
 
-/* Barra de herramientas estilo IDE */
-QToolBar {{
+/* Contenedores superiores (sin inline stylesheet para no romper los botones) */
+QFrame#barra_botones {{
     background-color: {COLORS["bg_elevated"]};
-    border-bottom: 2px solid {COLORS["border"]};
-    spacing: 5px;
-    padding: 4px 8px;
+    border: 1.5px solid {COLORS["border"]};
+    border-radius: 6px;
 }}
 
-QToolBar::separator {{
-    background-color: {COLORS["border"]};
-    width: 1px;
-    margin: 4px 6px;
+QFrame#barra_estado {{
+    background-color: {COLORS["bg_panel"]};
+    border: 1.5px solid {COLORS["border"]};
+    border-radius: 6px;
+}}
+
+QFrame#grupo_controles {{
+    background-color: {COLORS["bg_panel"]};
+    border: 1.5px solid {COLORS["border"]};
+    border-radius: 6px;
 }}
 
 /* Botones sólidos con borde obsidiana */
@@ -59,9 +65,9 @@ QPushButton:pressed {{
 }}
 
 QPushButton:disabled {{
-    color: #98A2B3;
-    background-color: #EDEFF2;
-    border-color: #98A2B3;
+    color: #7D8796;
+    background-color: #CFD5DF;
+    border-color: #7D8796;
 }}
 
 /* Botón Ensamblar (Verde sólido) */
@@ -97,27 +103,27 @@ QPushButton#btn_danger:hover {{
     background-color: #B91C1C;
 }}
 
-/* ComboBox y Entradas */
-QComboBox, QLineEdit {{
-    background-color: #FFFFFF;
+QComboBox QAbstractItemView, QListView {{
+    background-color: {COLORS["bg_card"]};
     color: {COLORS["text_primary"]};
+    selection-background-color: {COLORS["accent_blue"]};
+    selection-color: #FFFFFF;
     border: 1.5px solid {COLORS["border"]};
-    border-radius: 4px;
+    outline: none;
+}}
+
+QComboBox QAbstractItemView::item {{
     padding: 4px 8px;
-    font-weight: 500;
-}}
-
-QLineEdit:focus, QComboBox:focus {{
-    border: 2px solid {COLORS["accent_blue"]};
-}}
-
-QComboBox QAbstractItemView {{
-    background-color: #FFFFFF;
+    background-color: {COLORS["bg_card"]};
     color: {COLORS["text_primary"]};
-    selection-background-color: {COLORS["bg_elevated"]};
-    selection-color: {COLORS["text_primary"]};
-    border: 1.5px solid {COLORS["border"]};
 }}
+
+QComboBox QAbstractItemView::item:hover,
+QComboBox QAbstractItemView::item:selected {{
+    background-color: {COLORS["accent_blue"]};
+    color: #FFFFFF;
+}}
+
 
 /* Tarjetas de paneles */
 QFrame#panel_card {{
@@ -133,7 +139,7 @@ QPlainTextEdit {{
     border: none;
     font-family: "Cascadia Code", "Consolas", "Courier New", monospace;
     font-size: 13px;
-    selection-background-color: #BFDBFE;
+    selection-background-color: #93C5FD;
     selection-color: {COLORS["text_primary"]};
 }}
 
@@ -141,11 +147,11 @@ QPlainTextEdit {{
 QTableWidget {{
     background-color: {COLORS["bg_panel"]};
     color: {COLORS["text_primary"]};
-    gridline-color: #C5CCD8;
+    gridline-color: #B0B9C7;
     border: none;
     font-family: "Cascadia Code", "Consolas", "Courier New", monospace;
     font-size: 12px;
-    selection-background-color: #DBEAFE;
+    selection-background-color: #BFDBFE;
     selection-color: {COLORS["text_primary"]};
 }}
 
@@ -154,7 +160,7 @@ QHeaderView::section {{
     color: {COLORS["text_primary"]};
     border: none;
     border-bottom: 1.5px solid {COLORS["border"]};
-    border-right: 1px solid #9AA3B2;
+    border-right: 1px solid #8A94A6;
     padding: 5px 6px;
     font-family: "Segoe UI", sans-serif;
     font-size: 11px;
@@ -173,6 +179,7 @@ QSplitter::handle:horizontal {{
 QSplitter::handle:vertical {{
     height: 6px;
 }}
+
 /* Scrollbars */
 QScrollBar:vertical {{
     background: {COLORS["bg_base"]};
@@ -181,13 +188,13 @@ QScrollBar:vertical {{
 }}
 
 QScrollBar::handle:vertical {{
-    background: #8B95A5;
+    background: #7B8698;
     min-height: 24px;
     border-radius: 4px;
 }}
 
 QScrollBar::handle:vertical:hover {{
-    background: #647082;
+    background: #5A6577;
 }}
 
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{
