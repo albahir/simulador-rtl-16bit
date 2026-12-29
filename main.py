@@ -8,6 +8,7 @@ from gui.main_window import MainWindow
 def main() -> None:
     ruta_raiz = os.path.dirname(os.path.abspath(__file__))
     app = QApplication(sys.argv)
+    app.setStyle("Fusion")
     ventana = MainWindow(ruta_raiz=ruta_raiz)
     ventana.showMaximized()
     sys.exit(app.exec())

@@ -5,16 +5,17 @@ from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QComboBox,
     QFileDialog,
+    QFrame,
+    QHBoxLayout,
     QLabel,
     QMainWindow,
     QMessageBox,
     QPushButton,
     QSplitter,
-    QToolBar,
     QVBoxLayout,
     QWidget,
 )
-
+from gui.phase_chevron_bar import PhaseChevronBar
 from core.alu import ALU
 from core.assembler import Ensamblador, ErrorEnsamblador
 from core.bus import Bus, ColisionBus
@@ -55,18 +56,36 @@ class MainWindow(QMainWindow):
         self.timer.timeout.connect(self._ejecutar_un_micro_paso)
 
         # --- UI ---
-        self._construir_toolbar()
         self._construir_layout()
         self._configurar_atajos()
 
         self._cargar_programa_predefinido(0)
         self._refrescar_vista_completa()
 
-    def _construir_toolbar(self) -> None:
-        tb = QToolBar("Barra Principal")
-        tb.setMovable(False)
-        self.addToolBar(tb)
+    def _crear_grupo_contenedor(self, widgets: list) -> QFrame:
+     frame = QFrame()
+     frame.setObjectName("grupo_controles")
+     lay = QHBoxLayout(frame)
+     lay.setContentsMargins(6, 4, 6, 4)
+     lay.setSpacing(6)
+     for w in widgets:
+         lay.addWidget(w)
+     return frame
 
+    def _construir_barra_superior(self) -> QWidget:
+        """Crea las 2 filas superiores: (1) Grupos de botones + Métricas y (2) Stepper Chevron centrado."""
+        cont = QWidget()
+        vlay = QVBoxLayout(cont)
+        vlay.setContentsMargins(0, 0, 0, 0)
+        vlay.setSpacing(6)
+
+        # --- FILA 1: Sin marco exterior (evita la doble línea) ---
+        fila_botones = QWidget()
+        h1 = QHBoxLayout(fila_botones)
+        h1.setContentsMargins(0, 0, 0, 0)
+        h1.setSpacing(10)
+
+        # Grupo 1: Archivo y Ensamblador
         self.combo_programas = QComboBox()
         self.combo_programas.addItems([
             "Prog 1: Multiplicación (A * B)",
@@ -74,54 +93,70 @@ class MainWindow(QMainWindow):
             "Prog 3: División (A / B)",
         ])
         self.combo_programas.currentIndexChanged.connect(self._cargar_programa_predefinido)
-        tb.addWidget(self.combo_programas)
 
         btn_abrir = QPushButton("Abrir .asm")
         btn_abrir.clicked.connect(self._abrir_archivo_asm)
-        tb.addWidget(btn_abrir)
 
         btn_ensamblar = QPushButton("Ensamblar (Ctrl+B)")
         btn_ensamblar.setObjectName("btn_primary")
         btn_ensamblar.clicked.connect(self._ensamblar_y_cargar)
-        tb.addWidget(btn_ensamblar)
 
-        tb.addSeparator()
+        grupo_archivo = self._crear_grupo_contenedor([self.combo_programas, btn_abrir, btn_ensamblar])
 
+        # Centro: Métricas de Ciclos / Inst / CPI
+        self.lbl_metricas = QLabel("Ciclos: 0000  |  Inst: 0000  |  CPI: 0.00")
+        self.lbl_metricas.setStyleSheet(
+            f"background-color: {COLORS['bg_panel']}; color: {COLORS['text_primary']}; "
+            f"border: 1.5px solid {COLORS['border']}; border-radius: 6px; "
+            f"font-family: Consolas, monospace; font-size: 12px; font-weight: 700; padding: 6px 14px;"
+        )
+
+        # Grupo 2: Control de Reloj
         btn_micro = QPushButton("1T (F11)")
         btn_micro.clicked.connect(self._accion_micro_paso)
-        tb.addWidget(btn_micro)
 
         btn_inst = QPushButton("1 Inst (F10)")
         btn_inst.clicked.connect(self._accion_paso_instruccion)
-        tb.addWidget(btn_inst)
 
         self.btn_run = QPushButton("▶ Ejecutar (F5)")
         self.btn_run.setObjectName("btn_run")
         self.btn_run.clicked.connect(self._alternar_ejecucion)
-        tb.addWidget(self.btn_run)
 
         btn_reset = QPushButton("↺ Reset")
         btn_reset.setObjectName("btn_danger")
         btn_reset.clicked.connect(self._reset_hardware)
-        tb.addWidget(btn_reset)
 
         self.combo_hz = QComboBox()
         self.combo_hz.addItems(["1 Hz", "2 Hz", "5 Hz", "10 Hz", "25 Hz", "60 Hz"])
         self.combo_hz.setCurrentText("10 Hz")
         self.combo_hz.currentTextChanged.connect(self._actualizar_intervalo_reloj)
-        tb.addWidget(self.combo_hz)
 
-        tb.addSeparator()
+        grupo_reloj = self._crear_grupo_contenedor([btn_micro, btn_inst, self.btn_run, btn_reset, self.combo_hz])
 
-        self.lbl_estado_rtl = QLabel("  FETCH · T0  ")
-        tb.addWidget(self.lbl_estado_rtl)
+        h1.addWidget(grupo_archivo)
+        h1.addStretch()
+        h1.addWidget(self.lbl_metricas)
+        h1.addStretch()
+        h1.addWidget(grupo_reloj)
+        vlay.addWidget(fila_botones)
 
-        self.lbl_metricas = QLabel("Ciclos: 0   |   Inst: 0   |   CPI: 0.00")
-        self.lbl_metricas.setStyleSheet(
-            f"color: {COLORS['text_primary']}; font-family: Consolas, monospace; "
-            f"font-size: 12px; font-weight: 700; padding: 0 8px; background: transparent;"
-        )
-        tb.addWidget(self.lbl_metricas)
+        # --- FILA 2: Stepper Chevron centrado ---
+        barra_estado = QFrame()
+        barra_estado.setObjectName("barra_estado")
+        h2 = QHBoxLayout(barra_estado)
+        h2.setContentsMargins(10, 4, 10, 4)
+
+        self.chevron_bar = PhaseChevronBar()
+        self.chevron_bar.setMinimumWidth(680)
+        self.chevron_bar.setMaximumWidth(960)
+
+        h2.addStretch()
+        h2.addWidget(self.chevron_bar, 1)
+        h2.addStretch()
+        vlay.addWidget(barra_estado)
+
+        return cont
+
 
     def _construir_layout(self) -> None:
         central = QWidget()
@@ -129,6 +164,8 @@ class MainWindow(QMainWindow):
         main_lay = QVBoxLayout(central)
         main_lay.setContentsMargins(8, 8, 8, 6)
         main_lay.setSpacing(6)
+
+        main_lay.addWidget(self._construir_barra_superior())
 
         split_v = QSplitter(Qt.Vertical)
         main_lay.addWidget(split_v, 1)
@@ -164,7 +201,7 @@ class MainWindow(QMainWindow):
 
         split_v.addWidget(split_top)
         split_v.addWidget(split_bot)
-        split_v.setSizes([560, 230])
+        split_v.setSizes([540, 240])
 
         self.statusBar().showMessage("Sistema listo en T0. Ensambla un programa para comenzar.")
 
@@ -313,7 +350,6 @@ class MainWindow(QMainWindow):
     # =========================================================================
     # REFRESCO VISUAL Y EXPORTACIÓN
     # =========================================================================
-
     def _refrescar_vista_completa(self) -> None:
         self.datapath.actualizar_estado(
             registros=self.cpu.obtener_estado_registros(),
@@ -327,18 +363,10 @@ class MainWindow(QMainWindow):
             estado_t=self.uc.estado_t_str,
         )
         self.ram_panel.refrescar(self.memoria, self.cpu.pc.valor, self.cpu.mar.valor, self.cpu.ciclos_reloj)
+        self.chevron_bar.actualizar(self.uc.fase, self.uc.estado_t_str)
 
-        fase = self.uc.fase
-        self.lbl_estado_rtl.setText(f"  {fase} · {self.uc.estado_t_str}  ")
-        bg = COLORS["accent_error"] if fase == "HALT" else (
-            COLORS["accent_amber"] if fase == "EXECUTE" else COLORS["accent_blue"]
-        )
-        self.lbl_estado_rtl.setStyleSheet(
-            f"background-color: {bg}; color: #FFFFFF; border: none; border-radius: 10px; "
-            f"font-family: Consolas, monospace; font-weight: bold; padding: 3px 10px;"
-        )
         self.lbl_metricas.setText(
-            f"Ciclos: {self.cpu.ciclos_reloj}   |   Inst: {self.cpu.instrucciones_ejecutadas}   |   "
+            f"Ciclos: {self.cpu.ciclos_reloj:04d}  |  Inst: {self.cpu.instrucciones_ejecutadas:04d}  |  "
             f"CPI: {self.uc.cpi_promedio:.2f}"
         )
 
